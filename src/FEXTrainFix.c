@@ -1,10 +1,13 @@
 /*
  * FEXTrainFix.asi - GTA San Andreas 1.0 US
  *
- * Fixes an infinite loop (black screen, e.g. at the end of the intro cutscene)
- * in the train track-segment search when the game runs under an x87 emulator
- * that does not honor the FPU precision-control setting, such as FEX-Emu with
- * X87ReducedPrecision enabled (the Proton ARM64 default).
+ * Fixes hangs when the game runs under an x87 emulator that does not honor the
+ * FPU precision-control setting, such as FEX-Emu with X87ReducedPrecision
+ * enabled (the Proton ARM64 default):
+ *   1. an infinite loop in the train track-segment search (black screen at the
+ *      end of the intro cutscene), described below;
+ *   2. the script audio bank lookup loading the wrong sound bank (barber shop
+ *      haircut never finishes), see patch_audio().
  *
  * The game runs with the x87 FPU in single precision (set by Direct3D 9), so on
  * real hardware every segment boundary (node_distance * 1/3) is rounded to float.
@@ -72,7 +75,33 @@ static int resolve(void) {
     return pVirtualProtect && pGetCurrentProcess && pFlushInstructionCache;
 }
 
+/*
+ * Fix 2: script audio bank lookup (CAEAudioUtility::GetBankAndSoundFromScriptSlotAudioEvent).
+ * The game computes bank = floor((id - 2000) * 0.005f) + 147. With the FPU in single
+ * precision the product rounds to an exact integer; without that rounding, e.g. id 4400
+ * gives floor(11.99999973) = 11 and the wrong bank is loaded (barber shop hang: a looping
+ * sound from the neighbouring bank never finishes). Replace the float math with the
+ * integer division it stands for: eax = (id - 2000) / 200 (id >= 2000 here, so it equals floor).
+ */
+#define AUDIO_SITE 0x4D9D41
+static const BYTE audio_orig[29] = {
+    0xDB, 0x44, 0x24, 0x08, 0x83, 0xEC, 0x08, 0xD8, 0x0D, 0x4C, 0x8B, 0x85, 0x00, 0xDD, 0x1C,
+    0x24, 0xE8, 0x9A, 0x7C, 0x34, 0x00, 0x83, 0xC4, 0x08, 0xE8, 0xE2, 0x7D, 0x34, 0x00,
+};
+static const BYTE audio_new[8] = { 0x99, 0xB9, 0xC8, 0x00, 0x00, 0x00, 0xF7, 0xF9 }; /* cdq; mov ecx,200; idiv ecx */
+
+static void patch_audio(void) {
+    BYTE *p = (BYTE *)AUDIO_SITE; DWORD old;
+    for (int b = 0; b < 29; b++)
+        if (p[b] != audio_orig[b]) return;
+    pVirtualProtect(p, 29, 0x40, &old);
+    for (int b = 0; b < 29; b++) p[b] = b < 8 ? audio_new[b] : 0x90;
+    pVirtualProtect(p, 29, old, &old);
+    pFlushInstructionCache(pGetCurrentProcess(), p, 29);
+}
+
 static void apply(void) {
+    patch_audio();
     for (int i = 0; i < 17; i++)
         for (int b = 0; b < 6; b++)
             if (((BYTE *)sites[i])[b] != orig[b]) return; /* not 1.0 US, or already patched: do nothing */

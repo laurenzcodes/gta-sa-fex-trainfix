@@ -11,7 +11,7 @@ On a normal x86 PC you don't need it. Installing it there is harmless; it change
 ## Install
 
 1. You need an ASI loader. Most modpacks already have one (Silent's ASI Loader, often as `vorbisFile.dll`).
-2. Copy `FEXTrainFix.asi` into the game's `scripts` folder (or the game folder).
+2. Download `FEXTrainFix.asi` from the [latest release](https://github.com/laurenzcodes/gta-sa-fex-trainfix/releases/latest) and copy it into the game's `scripts` folder (or the game folder).
 3. Remove `FEX_X87REDUCEDPRECISION=0` from your launch options if you added it as a workaround. You no longer need it, and removing it gets your frame rate back.
 
 ## What causes the hang
@@ -31,3 +31,7 @@ This plugin rounds those node distances to `float` (17 spots in the train code, 
 ## Build from source
 
 `src/build.sh` builds it with `clang` and `lld` alone; no Windows SDK is needed.
+
+## License
+
+MIT, see `LICENSE`.
